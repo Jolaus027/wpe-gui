@@ -71,7 +71,7 @@ pub fn run(dir: &Path, small: bool) {
     app.show_window();
     window.set_size(size);
     let suffix = if small { "-small" } else { "" };
-    let w = app.window_handle().expect("window");
+    let w = app.win().expect("window");
 
     render(&window, size, &dir.join(format!("01-library-empty{suffix}.png")));
     let pick = if last.is_empty() { w.get_tiles().row_data(0).map(|t| t.id.to_string()).unwrap_or_default() } else { last };
@@ -123,19 +123,19 @@ pub fn run(dir: &Path, small: bool) {
 /// `wpe-gui --dump-library`: print what the library logic derives for every wallpaper as JSON, to
 /// compare against the Python version.
 pub fn dump_library() {
-    use crate::library;
+    use crate::{library, properties};
     use serde_json::{Value, json};
     let settings = Settings::load();
     let items = library::scan();
     let by_id = library::by_id(&items);
     let mut out = serde_json::Map::new();
     for wp in &items {
-        let defaults = library::property_defaults(wp, &by_id);
-        let editable: Vec<Value> = library::editable_properties(wp, &by_id)
+        let defaults = properties::defaults(wp, &by_id);
+        let editable: Vec<Value> = properties::editable(wp, &by_id)
             .iter()
             .map(|(n, d)| {
                 let cond = d.get("condition").and_then(Value::as_str).unwrap_or("");
-                json!([n, library::label_of(d), library::condition_met(cond, &defaults)])
+                json!([n, properties::label_of(d), properties::condition_met(cond, &defaults)])
             })
             .collect();
         out.insert(
@@ -146,11 +146,11 @@ pub fn dump_library() {
                 "preview": wp.preview.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 "dependency": wp.dependency,
                 "tags": wp.tags,
-                "spec": library::launch_spec(wp, &by_id, settings.property_overrides.get(&wp.id)),
-                "spec_plain": library::launch_spec(wp, &by_id, None),
+                "spec": properties::launch_spec(wp, &by_id, settings.property_overrides.get(&wp.id)),
+                "spec_plain": properties::launch_spec(wp, &by_id, None),
                 "defaults": defaults,
                 "editable": editable,
-                "customizable": library::customizable(wp, &by_id),
+                "customizable": properties::customizable(wp, &by_id),
             }),
         );
     }

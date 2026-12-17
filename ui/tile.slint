@@ -1,0 +1,167 @@
+// One wallpaper in the grid.
+
+import { Theme, Icons, TipText } from "theme.slint";
+
+export struct Tile {
+    id: string,
+    title: string,
+    thumb: image,
+    favorite: bool,
+    running: bool,
+    pending: bool,
+    warning: bool,
+    can-apply: bool,
+    can-customize: bool,
+    tip: string,
+}
+
+export component TileView inherits Rectangle {
+    in property <Tile> tile;
+    in property <bool> selected;
+    callback select();
+    callback apply();
+    callback customize();
+    callback favorite();
+    callback workshop();
+    callback folder();
+    callback copy-id();
+    callback remove();
+
+    property <length> thumb-height: (self.width - 12px) * 9 / 16;
+    border-radius: Theme.radius;
+    background: selected ? Theme.surface-3 : touch.has-hover && !tile.pending ? Theme.surface-2 : Theme.surface;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : tile.running ? Theme.good.with-alpha(0.55) : Theme.border;
+    opacity: tile.pending ? 0.55 : 1;
+    animate background, border-color { duration: 140ms; }
+
+    thumb := Rectangle {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: root.thumb-height;
+        border-radius: Theme.radius - 5px;
+        clip: true;
+        background: Theme.surface-2;
+        if root.tile.thumb.width == 0: Image {
+            source: Icons.picture;
+            width: 28px;
+            height: 28px;
+            colorize: Theme.faint;
+        }
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.tile.thumb;
+            image-fit: cover;
+            // a gentle zoom on hover
+            property <float> zoom: touch.has-hover && !root.tile.pending ? 1.04 : 1;
+            animate zoom { duration: 220ms; easing: ease-out; }
+            transform-scale: zoom;
+        }
+        if root.tile.running: Rectangle {
+            x: 8px;
+            y: 8px;
+            height: 22px;
+            width: live.preferred-width + 24px;
+            border-radius: 11px;
+            background: #000000a8;
+            Rectangle {
+                x: 9px;
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: Theme.good;
+            }
+            live := Text {
+                x: 20px;
+                text: "LIVE";
+                color: white;
+                font-size: 10.5px;
+                font-weight: 800;
+                vertical-alignment: center;
+                height: parent.height;
+            }
+        }
+        if root.tile.favorite: Rectangle {
+            x: parent.width - 30px;
+            y: 8px;
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: #000000a8;
+            Image {
+                source: Icons.star-filled;
+                width: 13px;
+                height: 13px;
+                colorize: #fcd34d;
+            }
+        }
+        if root.tile.warning || root.tile.pending: Rectangle {
+            x: 8px;
+            y: parent.height - 30px;
+            height: 22px;
+            width: badge.preferred-width + 34px;
+            border-radius: 11px;
+            background: #000000b8;
+            Image {
+                x: 8px;
+                source: root.tile.pending ? Icons.clock : Icons.alert;
+                width: 13px;
+                height: 13px;
+                colorize: root.tile.pending ? Theme.muted : Theme.warn;
+            }
+            badge := Text {
+                x: 26px;
+                height: parent.height;
+                text: root.tile.pending ? "Waiting for Steam" : "Base missing";
+                color: root.tile.pending ? Theme.muted : Theme.warn;
+                font-size: 10.5px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    Text {
+        x: 12px;
+        y: thumb.y + thumb.height + 7px;
+        width: parent.width - 24px;
+        height: parent.height - self.y - 6px;
+        text: root.tile.title;
+        color: root.tile.running ? Theme.good : Theme.text;
+        font-size: 12.5px;
+        font-weight: root.selected || root.tile.running ? 700 : 500;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: top;
+    }
+
+    ContextMenuArea {
+        enabled: !root.tile.pending;
+        Menu {
+            MenuItem { title: "Apply"; enabled: root.tile.can-apply; activated => { root.apply(); } }
+            MenuItem { title: "Customize…"; enabled: root.tile.can-customize; activated => { root.customize(); } }
+            MenuItem {
+                title: root.tile.favorite ? "Remove from favorites" : "Add to favorites";
+                activated => { root.favorite(); }
+            }
+            MenuSeparator {}
+            MenuItem { title: "Open in Steam Workshop"; activated => { root.workshop(); } }
+            MenuItem { title: "Open folder"; activated => { root.folder(); } }
+            MenuItem { title: "Copy Workshop ID"; activated => { root.copy-id(); } }
+            MenuSeparator {}
+            MenuItem { title: "Remove (unsubscribe)…"; activated => { root.remove(); } }
+        }
+        touch := TouchArea {
+            enabled: !root.tile.pending;
+            mouse-cursor: root.tile.pending ? default : pointer;
+            clicked => { root.select(); }
+            double-clicked => { if root.tile.can-apply { root.apply(); } }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.select(); }
+            }
+        }
+    }
+    if root.tile.tip != "": Tooltip { TipText { text: root.tile.tip; } }
+}

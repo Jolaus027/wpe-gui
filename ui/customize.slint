@@ -1,0 +1,158 @@
+// The Customize panel: one row for every setting of the wallpaper.
+
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme, Icons, Pill, IconButton, Toggle, RangeSlider } from "theme.slint";
+
+export struct PropRow {
+    name: string,
+    kind: string,          // header | slider | color | bool | combo
+    title: string,
+    value: string,
+    minimum: float,
+    maximum: float,
+    step: float,
+    number: float,
+    options: [string],
+    option-index: int,
+    color: color,
+}
+
+component PropRowView inherits VerticalLayout {
+    in property <PropRow> data;
+    callback set-value(string);
+    pure callback slider-text(float) -> string;
+    callback pick-color();
+
+    padding-top: data.kind == "header" ? 14px : 6px;
+    padding-bottom: 6px;
+    spacing: 6px;
+
+    if data.kind == "header": Text {
+        text: root.data.title;
+        color: Theme.accent;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+        wrap: word-wrap;
+    }
+    if data.kind == "bool": HorizontalLayout {
+        spacing: 12px;
+        Text { text: root.data.title; color: Theme.text; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        Toggle {
+            y: (parent.height - self.height) / 2;
+            checked: root.data.value == "true" || root.data.value == "1";
+            toggled => { root.set-value(self.checked ? "true" : "false"); }
+        }
+    }
+    if data.kind == "slider": VerticalLayout {
+        spacing: 2px;
+        property <float> live: root.data.number;
+        HorizontalLayout {
+            Text { text: root.data.title; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+            Text { text: root.slider-text(live); color: Theme.muted; font-size: 12.5px; font-weight: 600; horizontal-alignment: right; }
+        }
+        RangeSlider {
+            minimum: root.data.minimum;
+            maximum: root.data.maximum;
+            value: root.data.number;
+            changed(v) => { live = v; }
+            released(v) => { live = v; root.set-value(root.slider-text(v)); }
+        }
+    }
+    if data.kind == "combo": HorizontalLayout {
+        spacing: 12px;
+        Text { text: root.data.title; color: Theme.text; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        ComboBox {
+            width: 190px;
+            model: root.data.options;
+            current-index: root.data.option-index;
+            selected => { root.set-value(self.current-index + ""); }
+        }
+    }
+    if data.kind == "color": HorizontalLayout {
+        spacing: 12px;
+        Text { text: root.data.title; color: Theme.text; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        swatch := Rectangle {
+            width: 92px;
+            height: 30px;
+            border-radius: 9px;
+            background: root.data.color;
+            border-width: 2px;
+            border-color: sw-touch.has-hover ? Theme.text : #ffffff30;
+            sw-touch := TouchArea { mouse-cursor: pointer; clicked => { root.pick-color(); } }
+        }
+    }
+}
+
+// Covers the window; the panel itself is on the right. Children are shown above it.
+export component CustomizePanel inherits Rectangle {
+    in property <string> title;
+    in property <[PropRow]> rows;
+    in property <bool> changed;
+    out property <length> panel-center: drawer.x + drawer.width / 2;
+    callback set-value(string, string);                        // name, value
+    pure callback slider-text(string, float) -> string;        // name, value
+    callback pick-color(string);                               // name
+    callback reset();
+    callback close();
+
+    background: #00000080;
+    TouchArea { clicked => { root.close(); } }
+    drawer := Rectangle {
+        x: parent.width - self.width;
+        width: min(470px, parent.width - 60px);
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #000000b0;
+        TouchArea {}
+        VerticalLayout {
+            HorizontalLayout {
+                padding: 18px;
+                padding-bottom: 12px;
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: "Customize"; color: Theme.faint; font-size: 11.5px; font-weight: 700; }
+                    Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 800; wrap: word-wrap; }
+                }
+                IconButton { icon: Icons.x; tip: "Close"; clicked => { root.close(); } }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    padding-left: 18px;
+                    padding-right: 22px;
+                    padding-top: 6px;
+                    padding-bottom: 14px;
+                    for row in root.rows: PropRowView {
+                        data: row;
+                        set-value(v) => { root.set-value(row.name, v); }
+                        slider-text(v) => { return root.slider-text(row.name, v); }
+                        pick-color => { root.pick-color(row.name); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: 18px;
+                spacing: 10px;
+                Text {
+                    text: "Changes restart the wallpaper so they take effect.";
+                    color: Theme.faint;
+                    font-size: 11.5px;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Pill { text: "Reset to defaults"; icon: Icons.reset; enabled: root.changed; clicked => { root.reset(); } }
+            }
+        }
+    }
+    @children
+}

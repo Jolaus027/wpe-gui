@@ -6,6 +6,7 @@ mod details;
 mod engine;
 mod library;
 mod media;
+mod properties;
 mod screenshot;
 mod settings;
 mod steam;
@@ -57,7 +58,7 @@ fn restore_wallpaper_early(settings: &Settings) -> bool {
     let items = library::scan();
     let by_id = library::by_id(&items);
     let Some(wp) = by_id.get(&settings.last_wallpaper) else { return false };
-    let Some((background, props)) = library::launch_spec(wp, &by_id, settings.property_overrides.get(&wp.id)) else {
+    let Some((background, props)) = properties::launch_spec(wp, &by_id, settings.property_overrides.get(&wp.id)) else {
         return false;
     };
     let web = by_id.get(&background).is_some_and(|b| b.kind == "web");

@@ -69,12 +69,14 @@ cargo run -- --dump-library                     # print the library as JSON
 
 | File | Contents |
 |---|---|
-| `src/app.rs` | application controller: window, tray, settings |
-| `src/library.rs` | Workshop items, presets, properties, tags |
+| `src/app.rs` | application controller: window, tray, status, starting wallpapers |
+| `src/app/` | the parts of the window: Library page, selected wallpaper, Settings page, Customize panel, colors |
+| `src/library.rs` | Workshop items, presets, tags |
+| `src/properties.rs` | properties of wallpapers: values, labels, conditions |
 | `src/engine.rs` | starting and stopping the engine |
 | `src/media.rs` | thumbnails and animated previews |
 | `src/details.rs` | Steam API, for items that are not downloaded yet |
-| `ui/*.slint` | interface |
+| `ui/app.slint` | main window; the other `ui/*.slint` files are its parts |
 
 The app began as a Python/PySide6 program. Comments that mention "the Python version" refer to it: the settings
 and cache files are still compatible.

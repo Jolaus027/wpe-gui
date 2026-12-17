@@ -1,0 +1,124 @@
+// The panel next to the grid: the selected wallpaper and what can be done with it.
+
+import { Theme, Icons, Pill, IconButton, Chip, Card } from "theme.slint";
+
+export struct Details {
+    id: string,
+    title: string,
+    kind: string,
+    info: string,
+    can-apply: bool,
+    apply-tip: string,
+    can-customize: bool,
+    customized: string,
+    missing-base: bool,
+    favorite: bool,
+    running: bool,
+}
+
+export component DetailsPanel inherits Card {
+    in property <Details> details;
+    in property <bool> has-details;
+    in property <image> preview;
+    in property <length> max-preview-height;
+    callback favorite(string);      // all of these get the wallpaper's id
+    callback apply(string);
+    callback customize(string);
+    callback workshop(string);
+    callback folder(string);
+    callback copy-id(string);
+    callback remove(string);
+    callback get-base();
+
+    clip: true;
+    if !root.has-details: VerticalLayout {
+        alignment: center;
+        padding: 30px;
+        spacing: 12px;
+        Image { source: Icons.picture; width: 46px; height: 46px; colorize: Theme.faint; x: (parent.width - self.width) / 2; }
+        Text { text: "Select a wallpaper"; color: Theme.muted; horizontal-alignment: center; }
+    }
+    if root.has-details: VerticalLayout {
+        padding: 14px;
+        spacing: 12px;
+        Rectangle {
+            height: min((parent.width - 28px) * 9 / 16, root.max-preview-height);
+            border-radius: 10px;
+            clip: true;
+            background: #000;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.preview;
+                image-fit: contain;
+            }
+            if root.preview.width == 0: Text { text: "No preview available"; color: Theme.faint; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.details.title;
+                color: Theme.text;
+                font-size: 19px;
+                font-weight: 800;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+            IconButton {
+                icon: root.details.favorite ? Icons.star-filled : Icons.star;
+                tint: root.details.favorite ? #fcd34d : Theme.muted;
+                hover-color: #fcd34d;
+                tip: root.details.favorite ? "Remove from favorites" : "Add to favorites";
+                clicked => { root.favorite(root.details.id); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Chip { text: root.details.kind; tint: Theme.accent; }
+            Chip { text: "ID " + root.details.id; }
+            if root.details.running: Chip { text: "● Live"; tint: Theme.good; }
+            if root.details.customized != "": Chip { text: root.details.customized; tint: Theme.accent-2; }
+        }
+        Text {
+            text: root.details.info;
+            color: Theme.muted;
+            font-size: 12.5px;
+            wrap: word-wrap;
+        }
+        if root.details.missing-base: Pill {
+            text: "Get base wallpaper from Workshop";
+            icon: Icons.download;
+            clicked => { root.get-base(); }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 8px;
+            Pill {
+                horizontal-stretch: 1;
+                height: 40px;
+                text: root.details.running ? "Restart" : "Apply";
+                icon: Icons.play;
+                primary: true;
+                enabled: root.details.can-apply;
+                tip: root.details.apply-tip;
+                clicked => { root.apply(root.details.id); }
+            }
+            Pill {
+                height: 40px;
+                text: "Customize";
+                icon: Icons.sliders;
+                enabled: root.details.can-customize;
+                clicked => { root.customize(root.details.id); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: center;
+            IconButton { icon: Icons.external; tip: "Open in Steam Workshop"; clicked => { root.workshop(root.details.id); } }
+            IconButton { icon: Icons.folder; tip: "Open folder"; clicked => { root.folder(root.details.id); } }
+            IconButton { icon: Icons.copy; tip: "Copy Workshop ID"; clicked => { root.copy-id(root.details.id); } }
+            IconButton { icon: Icons.trash; tip: "Remove (unsubscribe)…"; hover-color: Theme.danger; clicked => { root.remove(root.details.id); } }
+        }
+    }
+}

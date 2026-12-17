@@ -1,0 +1,103 @@
+// The color picker.
+
+import { LineEdit } from "std-widgets.slint";
+import { Theme, Pill, Card } from "theme.slint";
+
+export component ColorPicker inherits Card {
+    in property <string> title;
+    in-out property <float> hue;
+    in-out property <float> sat;
+    in-out property <float> val;
+    in property <color> original;
+    in-out property <string> hex;
+    callback hex-entered(string);
+    callback hsv-changed();
+    callback accept(color);
+    callback cancel();
+
+    property <color> current: hsv(hue, sat, val);
+    width: 300px;
+    height: layout.preferred-height;
+    background: Theme.surface-2;
+    drop-shadow-blur: 30px;
+    drop-shadow-color: #000000a0;
+
+    TouchArea {}   // keep clicks inside the picker from reaching the backdrop
+
+    layout := VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 700; overflow: elide; }
+        sv := Rectangle {
+            height: 170px;
+            border-radius: 10px;
+            clip: true;
+            background: hsv(root.hue, 1, 1);
+            Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
+            Rectangle { background: @linear-gradient(0deg, #000000 0%, #00000000 100%); }
+            Rectangle {
+                x: root.sat * parent.width - 8px;
+                y: (1 - root.val) * parent.height - 8px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: white;
+                background: root.current;
+                drop-shadow-blur: 4px;
+                drop-shadow-color: #00000080;
+            }
+            TouchArea {
+                mouse-cursor: crosshair;
+                function set(x: length, y: length) {
+                    root.sat = max(0, min(1, x / parent.width));
+                    root.val = max(0, min(1, 1 - y / parent.height));
+                    root.hsv-changed();
+                }
+                pointer-event(e) => { if e.kind == PointerEventKind.down { set(self.mouse-x, self.mouse-y); } }
+                moved => { if self.pressed { set(self.mouse-x, self.mouse-y); } }
+            }
+        }
+        hue-bar := Rectangle {
+            height: 14px;
+            border-radius: 7px;
+            background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+            Rectangle {
+                x: root.hue / 360 * parent.width - 8px;
+                y: -2px;
+                width: 16px;
+                height: 18px;
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: white;
+                background: hsv(root.hue, 1, 1);
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                function set(x: length) {
+                    root.hue = max(0, min(359.9, x / parent.width * 360));
+                    root.hsv-changed();
+                }
+                pointer-event(e) => { if e.kind == PointerEventKind.down { set(self.mouse-x); } }
+                moved => { if self.pressed { set(self.mouse-x); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle { width: 30px; border-radius: 8px; background: root.original; }
+            Rectangle { width: 30px; border-radius: 8px; background: root.current; }
+            LineEdit {
+                text: root.hex;
+                font-size: 13px;
+                accepted(t) => { root.hex-entered(t); }
+                edited(t) => { if t.character-count == 7 { root.hex-entered(t); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Pill { text: "Cancel"; clicked => { root.cancel(); } }
+            Pill { text: "Use colour"; primary: true; clicked => { root.accept(root.current); } }
+        }
+    }
+}

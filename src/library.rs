@@ -1,6 +1,6 @@
-//! Wallpaper Engine Workshop items on disk: scanning, presets and their properties.
+//! Wallpaper Engine Workshop items on disk: finding them, reading what they are, and which can run.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -10,9 +10,7 @@ use serde_json::{Map, Value};
 use crate::settings::home;
 
 const WORKSHOP_SUBDIR: &str = "steamapps/workshop/content/431960";
-const WE_LOCALE: &str = "steamapps/common/wallpaper_engine/locale/ui_en-us.json";
 const WORKSHOP_ACF: &str = "steamapps/workshop/appworkshop_431960.acf";
-pub const EDITABLE_TYPES: [&str; 4] = ["slider", "color", "bool", "combo"];
 
 pub fn type_info(kind: &str) -> String {
     match kind {
@@ -92,8 +90,11 @@ fn mtime_ns(path: &Path) -> Option<i128> {
     std::fs::metadata(path).ok().map(|m| m.mtime() as i128 * 1_000_000_000 + m.mtime_nsec() as i128)
 }
 
+/// (name, modification time in ns) of every item and of Steam's list of items.
+pub type Signature = Vec<(String, Option<i128>)>;
+
 /// Cheap fingerprint used by the periodic rescan; changes when items are added, removed or updated.
-pub fn signature() -> Vec<(String, Option<i128>)> {
+pub fn signature() -> Signature {
     let mut sig = Vec::new();
     for root in steam_roots() {
         if let Some(t) = mtime_ns(&root.join(WORKSHOP_ACF)) {
@@ -111,7 +112,8 @@ pub fn signature() -> Vec<(String, Option<i128>)> {
     sig
 }
 
-fn as_str(v: Option<&Value>) -> Option<String> {
+/// A non-empty text; ids are numbers in some files.
+fn text_of(v: Option<&Value>) -> Option<String> {
     match v? {
         Value::String(s) if !s.is_empty() => Some(s.clone()),
         Value::Number(n) => Some(n.to_string()),
@@ -119,26 +121,26 @@ fn as_str(v: Option<&Value>) -> Option<String> {
     }
 }
 
+/// Whether the scripts of a scene ask for the playing song.
+fn shows_song(folder: &Path, scene: &str) -> bool {
+    static EVENTS: OnceLock<regex::bytes::Regex> = OnceLock::new();
+    let events = EVENTS
+        .get_or_init(|| regex::bytes::Regex::new("mediaPropertiesChanged|mediaThumbnailChanged").unwrap());
+    packed_file(&folder.join(scene).with_extension("pkg"), scene).is_some_and(|data| events.is_match(&data))
+}
+
 pub fn parse_item(folder: &Path, data: &Value) -> Wallpaper {
     let id = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let preview = as_str(data.get("preview")).map(|p| folder.join(p)).filter(|p| p.is_file());
-    let dependency = as_str(data.get("dependency"));
-    let kind = as_str(data.get("type"))
+    let preview = text_of(data.get("preview")).map(|p| folder.join(p)).filter(|p| p.is_file());
+    let dependency = text_of(data.get("dependency"));
+    let kind = text_of(data.get("type"))
         .unwrap_or_else(|| if dependency.is_some() { "preset".into() } else { "unknown".into() })
         .to_lowercase();
     let obj = |v: Option<&Value>| v.and_then(Value::as_object).cloned().unwrap_or_default();
     let audio = data.pointer("/general/supportsaudioprocessing").and_then(Value::as_bool).unwrap_or(false);
-    let media = kind == "scene"
-        && as_str(data.get("file")).and_then(|f| packed_file(&folder.join(&f).with_extension("pkg"), &f)).is_some_and(
-            |scene| {
-                static EVENTS: OnceLock<regex::bytes::Regex> = OnceLock::new();
-                EVENTS
-                    .get_or_init(|| regex::bytes::Regex::new("mediaPropertiesChanged|mediaThumbnailChanged").unwrap())
-                    .is_match(&scene)
-            },
-        );
+    let media = kind == "scene" && text_of(data.get("file")).is_some_and(|scene| shows_song(folder, &scene));
     Wallpaper {
-        title: as_str(data.get("title")).unwrap_or_else(|| id.clone()),
+        title: text_of(data.get("title")).unwrap_or_else(|| id.clone()),
         id,
         kind,
         folder: folder.to_path_buf(),
@@ -210,6 +212,7 @@ pub fn music_info(wp: &Wallpaper) -> Option<&'static str> {
     }
 }
 
+/// Every downloaded Workshop item.
 pub fn scan() -> Vec<Wallpaper> {
     let mut items = Vec::new();
     for wdir in workshop_dirs() {
@@ -234,226 +237,22 @@ pub fn by_id(items: &[Wallpaper]) -> ById {
     items.iter().map(|w| (w.id.clone(), w.clone())).collect()
 }
 
-/// Python's str() of a JSON value (bools print as True/False), used for combo option values.
-pub fn py_str(value: &Value) -> String {
-    match value {
-        Value::Bool(b) => if *b { "True".into() } else { "False".into() },
-        Value::String(s) => s.clone(),
-        Value::Number(n) => python_number(n),
-        Value::Null => "None".into(),
-        other => other.to_string(),
-    }
-}
-
-/// Format a project.json value the way linux-wallpaperengine's --set-property parses it
-/// (the same text Python's str() gives).
-pub fn property_arg(value: &Value) -> Option<String> {
-    match value {
-        Value::Bool(b) => Some(if *b { "true" } else { "false" }.into()),
-        Value::String(s) => Some(s.clone()),
-        Value::Number(n) => Some(python_number(n)),
-        _ => None,
-    }
-}
-
-fn python_number(n: &serde_json::Number) -> String {
-    if n.is_i64() || n.is_u64() {
-        return n.to_string();
-    }
-    py_float(n.as_f64().unwrap_or(0.0))
-}
-
-/// Python's str() of a float: shortest round-trip digits, scientific below 1e-4 and from 1e16 ("1e-05").
-pub fn py_float(f: f64) -> String {
-    // Python's repr: shortest round-trip digits, scientific below 1e-4 and from 1e16 ("1e-05").
-    if f != 0.0 && (f.abs() < 1e-4 || f.abs() >= 1e16) {
-        let s = format!("{f:e}");
-        let (mantissa, exp) = s.split_once('e').unwrap_or((&s, "0"));
-        let exp: i32 = exp.parse().unwrap_or(0);
-        let sign = if exp < 0 { '-' } else { '+' };
-        return format!("{mantissa}e{sign}{:02}", exp.abs());
-    }
-    if f == f.trunc() { format!("{f:.1}") } else { format!("{f}") }
-}
-
-fn base<'a>(wp: &'a Wallpaper, by_id: &'a ById) -> Option<&'a Wallpaper> {
+/// The wallpaper that really runs: the one a preset is for, or the wallpaper itself. None if it's missing.
+pub fn base<'a>(wp: &'a Wallpaper, by_id: &'a ById) -> Option<&'a Wallpaper> {
     match &wp.dependency {
         Some(dep) => by_id.get(dep),
         None => Some(wp),
     }
 }
 
-/// Default value of each property as an argument string: the author's value, then the preset's.
-pub fn property_defaults(wp: &Wallpaper, by_id: &ById) -> BTreeMap<String, String> {
-    let Some(base) = base(wp, by_id) else { return BTreeMap::new() };
-    let mut values = BTreeMap::new();
-    for (name, d) in &base.properties {
-        if let Some(v) = d.get("value").and_then(property_arg) {
-            values.insert(name.clone(), v);
-        }
-    }
-    for (name, value) in &wp.preset {
-        if base.properties.contains_key(name)
-            && let Some(v) = property_arg(value)
-        {
-            values.insert(name.clone(), v);
-        }
-    }
-    values
-}
-
-fn order_key(d: &Value) -> f64 {
-    d.get("order").or_else(|| d.get("index")).and_then(Value::as_f64).unwrap_or(0.0)
-}
-
-/// [(name, definition)] of the settings a user can change, in the author's order.
-pub fn editable_properties(wp: &Wallpaper, by_id: &ById) -> Vec<(String, Value)> {
-    let Some(base) = base(wp, by_id) else { return Vec::new() };
-    let mut items: Vec<(String, Value)> = base
-        .properties
-        .iter()
-        .filter(|(_, d)| {
-            let t = d.get("type").and_then(Value::as_str).unwrap_or("");
-            EDITABLE_TYPES.contains(&t) || t == "text"
-        })
-        .map(|(n, d)| (n.clone(), d.clone()))
-        .collect();
-    items.sort_by(|a, b| order_key(&a.1).partial_cmp(&order_key(&b.1)).unwrap_or(std::cmp::Ordering::Equal));
-    items
-}
-
-pub fn customizable(wp: &Wallpaper, by_id: &ById) -> bool {
-    editable_properties(wp, by_id)
-        .iter()
-        .any(|(_, d)| EDITABLE_TYPES.contains(&d.get("type").and_then(Value::as_str).unwrap_or("")))
-}
-
-/// (background id, --set-property values), or None if a preset's base is missing.
-pub fn launch_spec(
-    wp: &Wallpaper,
-    by_id: &ById,
-    overrides: Option<&BTreeMap<String, String>>,
-) -> Option<(String, Vec<String>)> {
-    let base = base(wp, by_id)?;
-    // Insertion order matters only for readability of the command line; keep the preset's order.
-    let mut values: Vec<(String, String)> = Vec::new();
-    let put = |k: &str, v: String, values: &mut Vec<(String, String)>| {
-        if let Some(slot) = values.iter_mut().find(|(n, _)| n == k) {
-            slot.1 = v;
-        } else {
-            values.push((k.to_string(), v));
-        }
-    };
-    for (name, value) in &wp.preset {
-        if base.properties.contains_key(name)
-            && let Some(v) = property_arg(value)
-        {
-            put(name, v, &mut values);
-        }
-    }
-    if let Some(o) = overrides {
-        for (k, v) in o {
-            if base.properties.contains_key(k) {
-                put(k, v.clone(), &mut values);
-            }
-        }
-    }
-    Some((base.id.clone(), values.into_iter().map(|(k, v)| format!("{k}={v}")).collect()))
-}
-
-fn translations() -> &'static HashMap<String, String> {
-    static T: OnceLock<HashMap<String, String>> = OnceLock::new();
-    T.get_or_init(|| {
-        for root in steam_roots() {
-            if let Ok(text) = std::fs::read_to_string(root.join(WE_LOCALE))
-                && let Ok(map) = serde_json::from_str::<HashMap<String, Value>>(&text)
-            {
-                return map.into_iter().filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string()))).collect();
-            }
-        }
-        HashMap::new()
-    })
-}
-
-/// Human-readable label: translate Wallpaper Engine 'ui_…' keys and strip HTML.
-pub fn label(text: &str) -> String {
-    static TAG: OnceLock<Regex> = OnceLock::new();
-    let tag = TAG.get_or_init(|| Regex::new(r"<[^>]+>").unwrap());
-    let text = translations().get(text).map(String::as_str).unwrap_or(text);
-    let stripped = tag.replace_all(text, " ");
-    html_escape::decode_html_entities(&stripped).trim().to_string()
-}
-
-pub fn label_of(d: &Value) -> String {
-    match d.get("text") {
-        Some(Value::String(s)) => label(s),
-        _ => String::new(),
-    }
-}
-
-/// Evaluate simple Wallpaper Engine conditions ('a.value == 1 && !b.value'). Unknown -> shown.
-pub fn condition_met(condition: &str, values: &BTreeMap<String, String>) -> bool {
-    if condition.trim().is_empty() {
-        return true;
-    }
-    condition.split("||").any(|alt| alt.split("&&").all(|c| clause(c, values)))
-}
-
-fn clause(clause: &str, values: &BTreeMap<String, String>) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"^\s*(!?)\s*(\w+)\.value\s*(==|!=)?\s*(.*?)\s*$").unwrap());
-    let c = clause.trim().trim_matches(|ch| ch == '(' || ch == ')');
-    let Some(m) = re.captures(c) else { return true };
-    let name = &m[2];
-    let Some(actual) = values.get(name) else { return true };
-    let negate = !m[1].is_empty();
-    let Some(op) = m.get(3) else {
-        let truthy = !matches!(actual.as_str(), "false" | "0" | "");
-        return truthy != negate;
-    };
-    let as_number = |s: &str| -> String {
-        match s {
-            "true" => "1".into(),
-            "false" => "0".into(),
-            other => other.into(),
-        }
-    };
-    let literal = m[4].trim_matches(|ch| ch == '\'' || ch == '"');
-    let expected = as_number(literal);
-    let actual = as_number(actual);
-    let equal = match (expected.parse::<f64>(), actual.parse::<f64>()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => expected == actual,
-    };
-    (equal == (op.as_str() == "==")) != negate
+/// Whether the engine can run it: not Windows programs, and not presets without their base.
+pub fn can_run(wp: &Wallpaper, by_id: &ById) -> bool {
+    wp.kind != "application" && base(wp, by_id).is_some()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn vals(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
-    }
-
-    #[test]
-    fn conditions() {
-        let v = vals(&[("a", "true"), ("b", "0"), ("c", "x"), ("n", "1.0")]);
-        assert!(condition_met("", &v));
-        assert!(condition_met("a.value", &v));
-        assert!(!condition_met("b.value", &v));
-        assert!(condition_met("!b.value", &v));
-        assert!(!condition_met("!a.value", &v));
-        assert!(condition_met("a.value == true && b.value == false", &v));
-        assert!(condition_met("a.value == 1", &v));
-        assert!(condition_met("c.value == 'x'", &v));
-        assert!(condition_met("c.value != \"y\"", &v));
-        assert!(condition_met("n.value == 1", &v));
-        assert!(!condition_met("b.value || c.value == 'z'", &v));
-        assert!(condition_met("b.value || c.value == 'x'", &v));
-        assert!(condition_met("unknown.value == 3", &v));
-        assert!(condition_met("weird stuff", &v));
-    }
 
     #[test]
     fn music_tag() {
@@ -497,21 +296,5 @@ mod tests {
         let tags: Vec<String> = items.iter().map(|w| w.tags.join(",")).collect();
         assert_eq!(tags, ["Game,Music", "Music", "", "", "Music", "", "Music"]);
         assert!(items[1].media && !items[1].audio);
-    }
-
-    #[test]
-    fn numbers_like_python() {
-        let n = |s: &str| property_arg(&serde_json::from_str(s).unwrap()).unwrap();
-        assert_eq!(n("1"), "1");
-        assert_eq!(n("1.0"), "1.0");
-        assert_eq!(n("0.5"), "0.5");
-        assert_eq!(n("true"), "true");
-        assert_eq!(n("\"0.2 0.3 0.4\""), "0.2 0.3 0.4");
-        assert_eq!(n("0.30000000000000004"), "0.30000000000000004");
-        assert_eq!(n("0.00001"), "1e-05");
-        assert_eq!(n("2.5e20"), "2.5e+20");
-        assert_eq!(n("-3.0"), "-3.0");
-        assert_eq!(n("0.0"), "0.0");
-        assert!(property_arg(&serde_json::from_str("null").unwrap()).is_none());
     }
 }

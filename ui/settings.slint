@@ -1,0 +1,46 @@
+// Building blocks of the Settings page.
+
+import { Theme, Card, Toggle } from "theme.slint";
+
+export component SettingRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> hint;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    spacing: 18px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        horizontal-stretch: 1;
+        Text { text: root.title; color: Theme.text; font-size: 13.5px; wrap: word-wrap; }
+        if root.hint != "": Text { text: root.hint; color: Theme.faint; font-size: 11.5px; wrap: word-wrap; }
+    }
+    @children
+}
+
+export component SwitchRow inherits SettingRow {
+    in-out property <bool> checked;
+    callback toggled(bool);
+    Toggle {
+        y: (parent.height - self.height) / 2;
+        checked <=> root.checked;
+        toggled => { root.toggled(self.checked); }
+    }
+}
+
+export component Section inherits Card {
+    in property <string> title;
+    in property <image> icon;
+    VerticalLayout {
+        padding: 18px;
+        padding-top: 14px;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 9px;
+            padding-bottom: 6px;
+            Image { source: root.icon; width: 17px; height: 17px; colorize: Theme.accent; y: (parent.height - self.height) / 2; }
+            Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+        }
+        @children
+    }
+}
