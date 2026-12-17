@@ -1,0 +1,27 @@
+import { Icons } from "theme.slint";
+
+export component Tray inherits SystemTrayIcon {
+    in property <string> status: "No wallpaper running";
+    in property <bool> can-start;
+    in property <bool> running;
+    callback open();
+    callback toggle();
+    callback start-last();
+    callback stop();
+    callback quit();
+
+    icon: Icons.app;
+    title: "Wallpaper Engine (Linux)";
+    tooltip: "Wallpaper Engine (Linux)\n" + status;
+    clicked => { root.toggle(); }
+
+    Menu {
+        MenuItem { title: "Open"; activated => { root.open(); } }
+        MenuSeparator {}
+        MenuItem { title: root.status; enabled: false; }
+        MenuItem { title: "Start last wallpaper"; enabled: root.can-start; activated => { root.start-last(); } }
+        MenuItem { title: "Stop wallpaper"; enabled: root.running; activated => { root.stop(); } }
+        MenuSeparator {}
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}

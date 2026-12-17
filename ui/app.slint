@@ -1,0 +1,1019 @@
+import { LineEdit, ComboBox, ScrollView, SpinBox } from "std-widgets.slint";
+import { Theme, Icons, Pill, IconButton, Chip, Card, TipText, Toggle, RangeSlider } from "theme.slint";
+export { Tray } from "tray.slint";
+
+export struct Tile {
+    id: string,
+    title: string,
+    thumb: image,
+    favorite: bool,
+    running: bool,
+    pending: bool,
+    warning: bool,
+    can-apply: bool,
+    can-customize: bool,
+    tip: string,
+}
+
+export struct Details {
+    id: string,
+    title: string,
+    kind: string,
+    info: string,
+    can-apply: bool,
+    apply-tip: string,
+    can-customize: bool,
+    customized: string,
+    missing-base: bool,
+    favorite: bool,
+    running: bool,
+}
+
+export struct PropRow {
+    name: string,
+    kind: string,          // header | slider | color | bool | combo
+    title: string,
+    value: string,
+    minimum: float,
+    maximum: float,
+    step: float,
+    number: float,
+    options: [string],
+    option-index: int,
+    color: color,
+}
+
+// ───────────────────────────── Library tile ─────────────────────────────
+component TileView inherits Rectangle {
+    in property <Tile> tile;
+    in property <bool> selected;
+    callback select();
+    callback apply();
+    callback customize();
+    callback favorite();
+    callback workshop();
+    callback folder();
+    callback copy-id();
+    callback remove();
+
+    property <length> thumb-height: (self.width - 12px) * 9 / 16;
+    border-radius: Theme.radius;
+    background: selected ? Theme.surface-3 : touch.has-hover && !tile.pending ? Theme.surface-2 : Theme.surface;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : tile.running ? Theme.good.with-alpha(0.55) : Theme.border;
+    opacity: tile.pending ? 0.55 : 1;
+    animate background, border-color { duration: 140ms; }
+
+    thumb := Rectangle {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: root.thumb-height;
+        border-radius: Theme.radius - 5px;
+        clip: true;
+        background: Theme.surface-2;
+        if root.tile.thumb.width == 0: Image {
+            source: Icons.picture;
+            width: 28px;
+            height: 28px;
+            colorize: Theme.faint;
+        }
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.tile.thumb;
+            image-fit: cover;
+            // a gentle zoom on hover
+            property <float> zoom: touch.has-hover && !root.tile.pending ? 1.04 : 1;
+            animate zoom { duration: 220ms; easing: ease-out; }
+            transform-scale: zoom;
+        }
+        if root.tile.running: Rectangle {
+            x: 8px;
+            y: 8px;
+            height: 22px;
+            width: live.preferred-width + 24px;
+            border-radius: 11px;
+            background: #000000a8;
+            Rectangle {
+                x: 9px;
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: Theme.good;
+            }
+            live := Text {
+                x: 20px;
+                text: "LIVE";
+                color: white;
+                font-size: 10.5px;
+                font-weight: 800;
+                vertical-alignment: center;
+                height: parent.height;
+            }
+        }
+        if root.tile.favorite: Rectangle {
+            x: parent.width - 30px;
+            y: 8px;
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: #000000a8;
+            Image {
+                source: Icons.star-filled;
+                width: 13px;
+                height: 13px;
+                colorize: #fcd34d;
+            }
+        }
+        if root.tile.warning || root.tile.pending: Rectangle {
+            x: 8px;
+            y: parent.height - 30px;
+            height: 22px;
+            width: badge.preferred-width + 34px;
+            border-radius: 11px;
+            background: #000000b8;
+            Image {
+                x: 8px;
+                source: root.tile.pending ? Icons.clock : Icons.alert;
+                width: 13px;
+                height: 13px;
+                colorize: root.tile.pending ? Theme.muted : Theme.warn;
+            }
+            badge := Text {
+                x: 26px;
+                height: parent.height;
+                text: root.tile.pending ? "Waiting for Steam" : "Base missing";
+                color: root.tile.pending ? Theme.muted : Theme.warn;
+                font-size: 10.5px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    Text {
+        x: 12px;
+        y: thumb.y + thumb.height + 7px;
+        width: parent.width - 24px;
+        height: parent.height - self.y - 6px;
+        text: root.tile.title;
+        color: root.tile.running ? Theme.good : Theme.text;
+        font-size: 12.5px;
+        font-weight: root.selected || root.tile.running ? 700 : 500;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: top;
+    }
+
+    ContextMenuArea {
+        enabled: !root.tile.pending;
+        Menu {
+            MenuItem { title: "Apply"; enabled: root.tile.can-apply; activated => { root.apply(); } }
+            MenuItem { title: "Customize…"; enabled: root.tile.can-customize; activated => { root.customize(); } }
+            MenuItem {
+                title: root.tile.favorite ? "Remove from favorites" : "Add to favorites";
+                activated => { root.favorite(); }
+            }
+            MenuSeparator {}
+            MenuItem { title: "Open in Steam Workshop"; activated => { root.workshop(); } }
+            MenuItem { title: "Open folder"; activated => { root.folder(); } }
+            MenuItem { title: "Copy Workshop ID"; activated => { root.copy-id(); } }
+            MenuSeparator {}
+            MenuItem { title: "Remove (unsubscribe)…"; activated => { root.remove(); } }
+        }
+        touch := TouchArea {
+            enabled: !root.tile.pending;
+            mouse-cursor: root.tile.pending ? default : pointer;
+            clicked => { root.select(); }
+            double-clicked => { if root.tile.can-apply { root.apply(); } }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.select(); }
+            }
+        }
+    }
+    if root.tile.tip != "": Tooltip { TipText { text: root.tile.tip; } }
+}
+
+// ───────────────────────────── Settings rows ─────────────────────────────
+component SettingRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> hint;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    spacing: 18px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        horizontal-stretch: 1;
+        Text { text: root.title; color: Theme.text; font-size: 13.5px; wrap: word-wrap; }
+        if root.hint != "": Text { text: root.hint; color: Theme.faint; font-size: 11.5px; wrap: word-wrap; }
+    }
+    @children
+}
+
+component SwitchRow inherits SettingRow {
+    in-out property <bool> checked;
+    callback toggled(bool);
+    Toggle {
+        y: (parent.height - self.height) / 2;
+        checked <=> root.checked;
+        toggled => { root.toggled(self.checked); }
+    }
+}
+
+component Section inherits Card {
+    in property <string> title;
+    in property <image> icon;
+    VerticalLayout {
+        padding: 18px;
+        padding-top: 14px;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 9px;
+            padding-bottom: 6px;
+            Image { source: root.icon; width: 17px; height: 17px; colorize: Theme.accent; y: (parent.height - self.height) / 2; }
+            Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+        }
+        @children
+    }
+}
+
+// ───────────────────────────── Customize rows ─────────────────────────────
+component PropRowView inherits VerticalLayout {
+    in property <PropRow> data;
+    callback set-value(string);
+    pure callback slider-text(float) -> string;
+    callback pick-color();
+
+    padding-top: data.kind == "header" ? 14px : 6px;
+    padding-bottom: 6px;
+    spacing: 6px;
+
+    if data.kind == "header": Text {
+        text: root.data.title;
+        color: Theme.accent;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+        wrap: word-wrap;
+    }
+    if data.kind == "bool": HorizontalLayout {
+        spacing: 12px;
+        Text { text: root.data.title; color: Theme.text; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        Toggle {
+            y: (parent.height - self.height) / 2;
+            checked: root.data.value == "true" || root.data.value == "1";
+            toggled => { root.set-value(self.checked ? "true" : "false"); }
+        }
+    }
+    if data.kind == "slider": VerticalLayout {
+        spacing: 2px;
+        property <float> live: root.data.number;
+        HorizontalLayout {
+            Text { text: root.data.title; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+            Text { text: root.slider-text(live); color: Theme.muted; font-size: 12.5px; font-weight: 600; horizontal-alignment: right; }
+        }
+        RangeSlider {
+            minimum: root.data.minimum;
+            maximum: root.data.maximum;
+            value: root.data.number;
+            changed(v) => { live = v; }
+            released(v) => { live = v; root.set-value(root.slider-text(v)); }
+        }
+    }
+    if data.kind == "combo": HorizontalLayout {
+        spacing: 12px;
+        Text { text: root.data.title; color: Theme.text; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        ComboBox {
+            width: 190px;
+            model: root.data.options;
+            current-index: root.data.option-index;
+            selected => { root.set-value(self.current-index + ""); }
+        }
+    }
+    if data.kind == "color": HorizontalLayout {
+        spacing: 12px;
+        Text { text: root.data.title; color: Theme.text; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        swatch := Rectangle {
+            width: 92px;
+            height: 30px;
+            border-radius: 9px;
+            background: root.data.color;
+            border-width: 2px;
+            border-color: sw-touch.has-hover ? Theme.text : #ffffff30;
+            sw-touch := TouchArea { mouse-cursor: pointer; clicked => { root.pick-color(); } }
+        }
+    }
+}
+
+// ───────────────────────────── Colour picker ─────────────────────────────
+component ColorPicker inherits Card {
+    in property <string> title;
+    in-out property <float> hue;
+    in-out property <float> sat;
+    in-out property <float> val;
+    in property <color> original;
+    in-out property <string> hex;
+    callback hex-entered(string);
+    callback hsv-changed();
+    callback accept(color);
+    callback cancel();
+
+    property <color> current: hsv(hue, sat, val);
+    width: 300px;
+    height: layout.preferred-height;
+    background: Theme.surface-2;
+    drop-shadow-blur: 30px;
+    drop-shadow-color: #000000a0;
+
+    TouchArea {}   // keep clicks inside the picker from reaching the backdrop
+
+    layout := VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 700; overflow: elide; }
+        sv := Rectangle {
+            height: 170px;
+            border-radius: 10px;
+            clip: true;
+            background: hsv(root.hue, 1, 1);
+            Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
+            Rectangle { background: @linear-gradient(0deg, #000000 0%, #00000000 100%); }
+            Rectangle {
+                x: root.sat * parent.width - 8px;
+                y: (1 - root.val) * parent.height - 8px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: white;
+                background: root.current;
+                drop-shadow-blur: 4px;
+                drop-shadow-color: #00000080;
+            }
+            TouchArea {
+                mouse-cursor: crosshair;
+                function set(x: length, y: length) {
+                    root.sat = max(0, min(1, x / parent.width));
+                    root.val = max(0, min(1, 1 - y / parent.height));
+                    root.hsv-changed();
+                }
+                pointer-event(e) => { if e.kind == PointerEventKind.down { set(self.mouse-x, self.mouse-y); } }
+                moved => { if self.pressed { set(self.mouse-x, self.mouse-y); } }
+            }
+        }
+        hue-bar := Rectangle {
+            height: 14px;
+            border-radius: 7px;
+            background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+            Rectangle {
+                x: root.hue / 360 * parent.width - 8px;
+                y: -2px;
+                width: 16px;
+                height: 18px;
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: white;
+                background: hsv(root.hue, 1, 1);
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                function set(x: length) {
+                    root.hue = max(0, min(359.9, x / parent.width * 360));
+                    root.hsv-changed();
+                }
+                pointer-event(e) => { if e.kind == PointerEventKind.down { set(self.mouse-x); } }
+                moved => { if self.pressed { set(self.mouse-x); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle { width: 30px; border-radius: 8px; background: root.original; }
+            Rectangle { width: 30px; border-radius: 8px; background: root.current; }
+            LineEdit {
+                text: root.hex;
+                font-size: 13px;
+                accepted(t) => { root.hex-entered(t); }
+                edited(t) => { if t.character-count == 7 { root.hex-entered(t); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Pill { text: "Cancel"; clicked => { root.cancel(); } }
+            Pill { text: "Use colour"; primary: true; clicked => { root.accept(root.current); } }
+        }
+    }
+}
+
+// ───────────────────────────── Main window ─────────────────────────────
+export component MainWindow inherits Window {
+    title: "Wallpaper Engine (Linux)";
+    icon: Icons.app;
+    preferred-width: 1240px;
+    preferred-height: 780px;
+    min-width: 900px;
+    min-height: 620px;
+    background: Theme.bg;
+    default-font-size: 13px;
+
+    in-out property <int> page;                 // 0 library, 1 settings
+    // library
+    in property <[Tile]> tiles;
+    in property <string> selected-id;
+    in property <Details> details;
+    in property <bool> has-details;
+    in property <image> preview;
+    in property <string> empty-text: "Select a wallpaper";
+    in property <string> count-text;
+    in property <[string]> type-options: ["All types"];
+    in-out property <int> type-index;
+    in property <[string]> tag-options: ["All tags"];
+    in-out property <int> tag-index;
+    in-out property <string> search;
+    in-out property <bool> favorites-only;
+    in property <bool> steam-missing;
+    // status
+    in property <bool> running;
+    in property <string> running-title;
+    in property <string> toast;
+    in property <bool> toast-visible;
+    // settings
+    in-out property <bool> opt-autostart;
+    in-out property <bool> opt-restore;
+    in-out property <bool> opt-tray;
+    in-out property <bool> opt-bases;
+    in-out property <bool> opt-steam;
+    in property <[string]> screens;
+    in-out property <int> screen-index;
+    in-out property <int> scaling-index;
+    in-out property <int> clamp-index;
+    in-out property <int> fps;
+    in-out property <bool> opt-particles;
+    in-out property <bool> opt-mouse;
+    in-out property <bool> opt-parallax;
+    in-out property <bool> opt-audio;
+    in-out property <bool> opt-mute;
+    in-out property <float> volume;
+    // customize drawer
+    in property <bool> customize-open;
+    in property <string> customize-title;
+    in property <[PropRow]> prop-rows;
+    in property <bool> customize-changed;
+    // colour picker
+    in property <bool> picker-open;
+    in property <string> picker-title;
+    in-out property <float> picker-hue;
+    in-out property <float> picker-sat;
+    in-out property <float> picker-val;
+    in property <color> picker-original;
+    in-out property <string> picker-hex;
+    // a hidden text field used to put text on the clipboard
+    in-out property <string> clipboard-text;
+
+    callback select(string);
+    callback apply(string);
+    callback customize(string);
+    callback toggle-favorite(string);
+    callback open-workshop(string);
+    callback open-folder(string);
+    callback copy-id(string);
+    callback remove(string);
+    callback get-base();
+    callback stop();
+    callback browse-workshop();
+    callback start-steam();
+    callback filters-changed();
+    callback setting-changed(string);          // key of the option that changed
+    callback close-customize();
+    callback reset-properties();
+    callback property-set(string, string);     // name, value
+    callback pick-color(string);               // property name
+    callback picker-hex-entered(string);
+    callback picker-hsv-changed();
+    callback picker-accept(color);
+    callback picker-cancel();
+    pure callback slider-text(string, float) -> string;
+
+    public function copy-to-clipboard(text: string) {
+        clip.text = text;
+        clip.select-all();
+        clip.copy();
+    }
+
+    clip := TextInput { visible: false; width: 0; height: 0; }
+
+    VerticalLayout {
+        // ── header ──
+        Rectangle {
+            height: 64px;
+            background: Theme.surface;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 16px;
+                spacing: 14px;
+                Image { source: Icons.app; width: 30px; height: 30px; y: (parent.height - self.height) / 2; }
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: "Wallpaper Engine"; color: Theme.text; font-size: 16px; font-weight: 800; }
+                    Text { text: "for Linux"; color: Theme.faint; font-size: 11px; }
+                }
+                Rectangle { width: 18px; }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    Pill { text: "Library"; icon: Icons.grid; quiet: root.page != 0; checked: root.page == 0; clicked => { root.page = 0; } }
+                    Pill { text: "Settings"; icon: Icons.settings; quiet: root.page != 1; checked: root.page == 1; clicked => { root.page = 1; } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                // running status
+                status := Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 36px;
+                    horizontal-stretch: 1;
+                    min-width: 150px;
+                    max-width: min(status-row.preferred-width, 420px);
+                    border-radius: 18px;
+                    background: Theme.surface-2;
+                    border-width: 1px;
+                    border-color: root.running ? Theme.good.with-alpha(0.35) : Theme.border;
+                    status-row := HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: root.running ? 4px : 16px;
+                        spacing: 9px;
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: root.running ? Theme.good : Theme.faint;
+                        }
+                        Text {
+                            text: root.running ? root.running-title : "No wallpaper running";
+                            color: root.running ? Theme.text : Theme.muted;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                        if root.running: IconButton {
+                            y: 4px;
+                            size: 28px;
+                            icon: Icons.stop;
+                            tip: "Stop wallpaper";
+                            hover-color: Theme.danger;
+                            clicked => { root.stop(); }
+                        }
+                    }
+                }
+                Pill {
+                    y: (parent.height - self.height) / 2;
+                    height: 36px;
+                    text: "Workshop";
+                    icon: Icons.globe;
+                    tip: "Browse the Steam Workshop in the Steam client. Subscribed wallpapers appear here once Steam downloads them.";
+                    clicked => { root.browse-workshop(); }
+                }
+            }
+        }
+
+        // ── Steam warning ──
+        if root.steam-missing: Rectangle {
+            height: 44px;
+            background: Theme.warn.with-alpha(0.12);
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.warn.with-alpha(0.25); }
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 16px;
+                spacing: 10px;
+                Image { source: Icons.alert; width: 16px; height: 16px; colorize: Theme.warn; y: (parent.height - self.height) / 2; }
+                Text {
+                    text: "Steam isn't running, so new Workshop subscriptions won't download.";
+                    color: Theme.warn;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Pill { y: 6px; height: 32px; text: "Start Steam"; clicked => { root.start-steam(); } }
+            }
+        }
+
+        // ── pages ──
+        Rectangle {
+            vertical-stretch: 1;
+            if root.page == 0: library := HorizontalLayout {
+                padding: 16px;
+                spacing: 16px;
+
+                // grid side
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            min-width: 140px;
+                            height: 36px;
+                            border-radius: 18px;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: search-input.has-focus ? Theme.accent.with-alpha(0.7) : Theme.border;
+                            Image { x: 13px; source: Icons.search; width: 15px; height: 15px; colorize: Theme.faint; }
+                            search-input := TextInput {
+                                x: 38px;
+                                width: parent.width - 38px - (root.search != "" ? 36px : 14px);
+                                height: parent.height;
+                                text <=> root.search;
+                                color: Theme.text;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                single-line: true;
+                                edited => { root.filters-changed(); }
+                            }
+                            if root.search == "": Text {
+                                x: 38px;
+                                height: parent.height;
+                                text: "Search title, tag or ID";
+                                color: Theme.faint;
+                                vertical-alignment: center;
+                            }
+                            if root.search != "": IconButton {
+                                x: parent.width - 32px;
+                                size: 26px;
+                                icon: Icons.x;
+                                clicked => { root.search = ""; root.filters-changed(); }
+                            }
+                        }
+                        Pill {
+                            height: 36px;
+                            text: root.width > 1100px ? "Favorites" : "";
+                            tip: "Show only favorites";
+                            icon: root.favorites-only ? Icons.star-filled : Icons.star;
+                            checked: root.favorites-only;
+                            clicked => { root.favorites-only = !root.favorites-only; root.filters-changed(); }
+                        }
+                        ComboBox {
+                            width: root.width > 1100px ? 150px : 124px;
+                            model: root.type-options;
+                            current-index <=> root.type-index;
+                            selected => { root.filters-changed(); }
+                        }
+                        ComboBox {
+                            width: root.width > 1100px ? 150px : 124px;
+                            model: root.tag-options;
+                            current-index <=> root.tag-index;
+                            selected => { root.filters-changed(); }
+                        }
+                        Text {
+                            text: root.count-text;
+                            color: Theme.faint;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            min-width: 56px;
+                            horizontal-alignment: right;
+                        }
+                    }
+
+                    grid-keys := FocusScope {
+                        vertical-stretch: 1;
+                        key-pressed(e) => {
+                            if e.text == Key.Delete && root.selected-id != "" { root.remove(root.selected-id); return accept; }
+                            if e.text == Key.Return && root.has-details && root.details.can-apply { root.apply(root.selected-id); return accept; }
+                            reject
+                        }
+                        if root.tiles.length == 0: VerticalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            Image { source: Icons.picture; width: 46px; height: 46px; colorize: Theme.faint; x: (parent.width - self.width) / 2; }
+                            Text {
+                                text: root.empty-text;
+                                color: Theme.muted;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                        scroll := ScrollView {
+                            property <length> gap: 12px;
+                            property <int> columns: max(1, floor((self.visible-width + gap) / (210px + gap)));
+                            property <length> tile-w: (self.visible-width - (columns - 1) * gap) / columns;
+                            property <length> tile-h: (tile-w - 12px) * 9 / 16 + 54px;
+                            content-height: ceil(root.tiles.length / columns) * (tile-h + gap);
+                            for tile[i] in root.tiles: TileView {
+                                x: mod(i, scroll.columns) * (scroll.tile-w + scroll.gap);
+                                y: floor(i / scroll.columns) * (scroll.tile-h + scroll.gap);
+                                width: scroll.tile-w;
+                                height: scroll.tile-h;
+                                tile: tile;
+                                selected: tile.id == root.selected-id;
+                                select => { grid-keys.focus(); root.select(tile.id); }
+                                apply => { root.apply(tile.id); }
+                                customize => { root.customize(tile.id); }
+                                favorite => { root.toggle-favorite(tile.id); }
+                                workshop => { root.open-workshop(tile.id); }
+                                folder => { root.open-folder(tile.id); }
+                                copy-id => { root.copy-id(tile.id); }
+                                remove => { root.remove(tile.id); }
+                            }
+                        }
+                    }
+                }
+
+                // details side
+                Card {
+                    width: max(300px, min(430px, root.width * 0.34));
+                    clip: true;
+                    if !root.has-details: VerticalLayout {
+                        alignment: center;
+                        padding: 30px;
+                        spacing: 12px;
+                        Image { source: Icons.picture; width: 46px; height: 46px; colorize: Theme.faint; x: (parent.width - self.width) / 2; }
+                        Text { text: "Select a wallpaper"; color: Theme.muted; horizontal-alignment: center; }
+                    }
+                    if root.has-details: VerticalLayout {
+                        padding: 14px;
+                        spacing: 12px;
+                        Rectangle {
+                            height: min((parent.width - 28px) * 9 / 16, root.height * 0.36);
+                            border-radius: 10px;
+                            clip: true;
+                            background: #000;
+                            Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: root.preview;
+                                image-fit: contain;
+                            }
+                            if root.preview.width == 0: Text { text: "No preview available"; color: Theme.faint; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: root.details.title;
+                                color: Theme.text;
+                                font-size: 19px;
+                                font-weight: 800;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                            IconButton {
+                                icon: root.details.favorite ? Icons.star-filled : Icons.star;
+                                tint: root.details.favorite ? #fcd34d : Theme.muted;
+                                hover-color: #fcd34d;
+                                tip: root.details.favorite ? "Remove from favorites" : "Add to favorites";
+                                clicked => { root.toggle-favorite(root.details.id); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            Chip { text: root.details.kind; tint: Theme.accent; }
+                            Chip { text: "ID " + root.details.id; }
+                            if root.details.running: Chip { text: "● Live"; tint: Theme.good; }
+                            if root.details.customized != "": Chip { text: root.details.customized; tint: Theme.accent-2; }
+                        }
+                        Text {
+                            text: root.details.info;
+                            color: Theme.muted;
+                            font-size: 12.5px;
+                            wrap: word-wrap;
+                        }
+                        if root.details.missing-base: Pill {
+                            text: "Get base wallpaper from Workshop";
+                            icon: Icons.download;
+                            clicked => { root.get-base(); }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Pill {
+                                horizontal-stretch: 1;
+                                height: 40px;
+                                text: root.details.running ? "Restart" : "Apply";
+                                icon: Icons.play;
+                                primary: true;
+                                enabled: root.details.can-apply;
+                                tip: root.details.apply-tip;
+                                clicked => { root.apply(root.details.id); }
+                            }
+                            Pill {
+                                height: 40px;
+                                text: "Customize";
+                                icon: Icons.sliders;
+                                enabled: root.details.can-customize;
+                                clicked => { root.customize(root.details.id); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 2px;
+                            alignment: center;
+                            IconButton { icon: Icons.external; tip: "Open in Steam Workshop"; clicked => { root.open-workshop(root.details.id); } }
+                            IconButton { icon: Icons.folder; tip: "Open folder"; clicked => { root.open-folder(root.details.id); } }
+                            IconButton { icon: Icons.copy; tip: "Copy Workshop ID"; clicked => { root.copy-id(root.details.id); } }
+                            IconButton { icon: Icons.trash; tip: "Remove (unsubscribe)…"; hover-color: Theme.danger; clicked => { root.remove(root.details.id); } }
+                        }
+                    }
+                }
+            }
+
+            if root.page == 1: ScrollView {
+                HorizontalLayout {
+                    alignment: center;
+                    padding: 24px;
+                    VerticalLayout {
+                        width: min(760px, root.width - 48px);
+                        spacing: 16px;
+                        Section {
+                            title: "General";
+                            icon: Icons.settings;
+                            SwitchRow {
+                                title: "Start with KDE";
+                                hint: "Runs hidden in the system tray after you log in.";
+                                checked <=> root.opt-autostart;
+                                toggled => { root.setting-changed("autostart"); }
+                            }
+                            SwitchRow {
+                                title: "Restore the last wallpaper when starting with KDE";
+                                checked <=> root.opt-restore;
+                                toggled => { root.setting-changed("restore_on_login"); }
+                            }
+                            SwitchRow {
+                                title: "Closing the window keeps the app in the tray";
+                                checked <=> root.opt-tray;
+                                toggled => { root.setting-changed("close_to_tray"); }
+                            }
+                            SwitchRow {
+                                title: "Show base wallpapers that presets are built on";
+                                checked <=> root.opt-bases;
+                                toggled => { root.setting-changed("show_preset_bases"); }
+                            }
+                            SwitchRow {
+                                title: "Start Steam in the background when I open the Workshop";
+                                hint: "Only the Steam client downloads your subscriptions.";
+                                checked <=> root.opt-steam;
+                                toggled => { root.setting-changed("auto_start_steam"); }
+                            }
+                        }
+                        Section {
+                            title: "Display";
+                            icon: Icons.picture;
+                            SettingRow {
+                                title: "Screen";
+                                ComboBox { width: 200px; model: root.screens; current-index <=> root.screen-index; selected => { root.setting-changed("screen"); } }
+                            }
+                            SettingRow {
+                                title: "Scaling";
+                                hint: "Only matters when a wallpaper's size differs from your screen's.";
+                                ComboBox { width: 200px; model: ["default", "fill", "fit", "stretch"]; current-index <=> root.scaling-index; selected => { root.setting-changed("scaling"); } }
+                            }
+                            SettingRow {
+                                title: "Edges";
+                                ComboBox { width: 200px; model: ["clamp", "border", "repeat"]; current-index <=> root.clamp-index; selected => { root.setting-changed("clamp"); } }
+                            }
+                        }
+                        Section {
+                            title: "Performance";
+                            icon: Icons.sliders;
+                            SettingRow {
+                                title: "Frame rate limit";
+                                hint: "Frames per second (5–240).";
+                                SpinBox { width: 140px; minimum: 5; maximum: 240; value <=> root.fps; edited => { root.setting-changed("fps"); } }
+                            }
+                            SwitchRow { title: "Disable particles"; checked <=> root.opt-particles; toggled => { root.setting-changed("disable_particles"); } }
+                            SwitchRow { title: "Disable mouse interaction"; checked <=> root.opt-mouse; toggled => { root.setting-changed("disable_mouse"); } }
+                            SwitchRow { title: "Disable parallax"; checked <=> root.opt-parallax; toggled => { root.setting-changed("disable_parallax"); } }
+                            SwitchRow { title: "Audio-reactive effects (visualizers)"; checked <=> root.opt-audio; toggled => { root.setting-changed("audio_processing"); } }
+                        }
+                        Section {
+                            title: "Sound";
+                            icon: Icons.play;
+                            SwitchRow { title: "Mute"; checked <=> root.opt-mute; toggled => { root.setting-changed("mute"); } }
+                            SettingRow {
+                                title: "Volume";
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    width: 260px;
+                                    RangeSlider {
+                                        y: (parent.height - self.height) / 2;
+                                        enabled: !root.opt-mute;
+                                        minimum: 0;
+                                        maximum: 100;
+                                        value <=> root.volume;
+                                        released => { root.setting-changed("volume"); }
+                                    }
+                                    Text { text: round(root.volume) + "%"; color: Theme.muted; width: 40px; vertical-alignment: center; horizontal-alignment: right; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── toast ──
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.toast-visible ? 22px : -10px);
+        width: min(toast-text.preferred-width + 40px, parent.width - 80px);
+        height: toast-text.preferred-height + 22px;
+        opacity: root.toast-visible ? 1 : 0;
+        animate opacity, y { duration: 220ms; easing: ease-out; }
+        border-radius: 14px;
+        background: Theme.surface-3;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000090;
+        toast-text := Text {
+            width: parent.width - 40px;
+            text: root.toast;
+            color: Theme.text;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+    }
+
+    // ── customize drawer ──
+    if root.customize-open: Rectangle {
+        background: #00000080;
+        TouchArea { clicked => { root.close-customize(); } }
+        drawer := Rectangle {
+            x: parent.width - self.width;
+            width: min(470px, parent.width - 60px);
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 40px;
+            drop-shadow-color: #000000b0;
+            TouchArea {}
+            VerticalLayout {
+                HorizontalLayout {
+                    padding: 18px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: "Customize"; color: Theme.faint; font-size: 11.5px; font-weight: 700; }
+                        Text { text: root.customize-title; color: Theme.text; font-size: 17px; font-weight: 800; wrap: word-wrap; }
+                    }
+                    IconButton { icon: Icons.x; tip: "Close"; clicked => { root.close-customize(); } }
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-left: 18px;
+                        padding-right: 22px;
+                        padding-top: 6px;
+                        padding-bottom: 14px;
+                        for row in root.prop-rows: PropRowView {
+                            data: row;
+                            set-value(v) => { root.property-set(row.name, v); }
+                            slider-text(v) => { return root.slider-text(row.name, v); }
+                            pick-color => { root.pick-color(row.name); }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+                HorizontalLayout {
+                    padding: 14px;
+                    padding-left: 18px;
+                    spacing: 10px;
+                    Text {
+                        text: "Changes restart the wallpaper so they take effect.";
+                        color: Theme.faint;
+                        font-size: 11.5px;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Pill { text: "Reset to defaults"; icon: Icons.reset; enabled: root.customize-changed; clicked => { root.reset-properties(); } }
+                }
+            }
+        }
+        if root.picker-open: Rectangle {
+            background: #00000060;
+            TouchArea { clicked => { root.picker-cancel(); } }
+            ColorPicker {
+                x: drawer.x + (drawer.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                title: root.picker-title;
+                hue <=> root.picker-hue;
+                sat <=> root.picker-sat;
+                val <=> root.picker-val;
+                hex <=> root.picker-hex;
+                original: root.picker-original;
+                hex-entered(t) => { root.picker-hex-entered(t); }
+                hsv-changed => { root.picker-hsv-changed(); }
+                accept(c) => { root.picker-accept(c); }
+                cancel => { root.picker-cancel(); }
+            }
+        }
+    }
+}

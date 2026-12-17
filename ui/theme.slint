@@ -1,0 +1,252 @@
+// Colours, icons and small building blocks shared by every page.
+
+export global Theme {
+    out property <color> bg: #0c0e13;
+    out property <color> surface: #141720;
+    out property <color> surface-2: #1b1f2c;
+    out property <color> surface-3: #262b3d;
+    out property <color> border: #ffffff12;
+    out property <color> text: #eef0f6;
+    out property <color> muted: #9ba2b6;
+    out property <color> faint: #676e84;
+    out property <color> accent: #b35cf6;
+    out property <color> accent-2: #ec4899;
+    out property <brush> accent-gradient: @linear-gradient(120deg, #8b5cf6 0%, #ec4899 100%);
+    out property <color> good: #34d399;
+    out property <color> warn: #f5b041;
+    out property <color> danger: #f87171;
+    out property <length> radius: 14px;
+}
+
+export global Icons {
+    out property <image> x: @image-url("icons/x.svg");
+    out property <image> play: @image-url("icons/play.svg");
+    out property <image> stop: @image-url("icons/stop.svg");
+    out property <image> star: @image-url("icons/star.svg");
+    out property <image> star-filled: @image-url("icons/star-filled.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> sliders: @image-url("icons/sliders.svg");
+    out property <image> folder: @image-url("icons/folder.svg");
+    out property <image> external: @image-url("icons/external.svg");
+    out property <image> copy: @image-url("icons/copy.svg");
+    out property <image> trash: @image-url("icons/trash.svg");
+    out property <image> grid: @image-url("icons/grid.svg");
+    out property <image> settings: @image-url("icons/settings.svg");
+    out property <image> download: @image-url("icons/download.svg");
+    out property <image> alert: @image-url("icons/alert.svg");
+    out property <image> globe: @image-url("icons/globe.svg");
+    out property <image> reset: @image-url("icons/reset.svg");
+    out property <image> more: @image-url("icons/more.svg");
+    out property <image> clock: @image-url("icons/clock.svg");
+    out property <image> picture: @image-url("icons/image.svg");
+    out property <image> app: @image-url("icons/app.svg");
+}
+
+// Tooltip content with plain (not markdown) text.
+export component TipText inherits Rectangle {
+    in property <string> text;
+    background: Theme.surface-3;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: #ffffff1c;
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        Text { text: root.text; color: Theme.text; font-size: 12px; wrap: word-wrap; max-width: 340px; }
+    }
+}
+
+// A pill-shaped button: primary (gradient), normal, or quiet (no background until hovered).
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary;
+    in property <bool> quiet;
+    in property <bool> enabled: true;
+    in property <bool> checked;
+    in property <length> font-size: 13px;
+    in property <string> tip;
+    callback clicked;
+
+    min-height: 34px;
+    min-width: row.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    opacity: enabled ? 1 : 0.4;
+    background: primary ? Theme.accent-gradient
+        : checked ? Theme.accent.with-alpha(0.22)
+        : quiet ? (touch.has-hover && enabled ? Theme.surface-3 : transparent)
+        : (touch.has-hover && enabled ? Theme.surface-3 : Theme.surface-2);
+    border-width: (primary || quiet) ? 0px : 1px;
+    border-color: checked ? Theme.accent.with-alpha(0.55) : Theme.border;
+    animate background { duration: 120ms; }
+
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: touch.pressed && enabled ? #ffffff1c : primary && touch.has-hover && enabled ? #ffffff10 : transparent;
+    }
+
+    row := HorizontalLayout {
+        padding-left: root.text != "" ? 15px : 9px;
+        padding-right: root.text != "" ? 16px : 9px;
+        spacing: 7px;
+        alignment: center;
+        if root.icon.width > 0: Image {
+            source: root.icon;
+            width: 15px;
+            height: 15px;
+            y: (parent.height - self.height) / 2;
+            colorize: primary ? white : checked ? Theme.accent : Theme.text;
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: primary ? white : Theme.text;
+            font-size: root.font-size;
+            font-weight: primary ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    if tip != "": Tooltip { TipText { text: root.tip; } }
+}
+
+// Round icon-only button.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    in property <color> tint: Theme.muted;
+    in property <color> hover-color: Theme.text;
+    in property <length> size: 32px;
+    callback clicked;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: touch.pressed ? Theme.surface-3.brighter(0.25) : touch.has-hover ? Theme.surface-3 : transparent;
+    animate background { duration: 120ms; }
+    Image {
+        source: root.icon;
+        width: root.size * 0.5;
+        height: root.size * 0.5;
+        colorize: touch.has-hover ? root.hover-color : root.tint;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    if tip != "": Tooltip { TipText { text: root.tip; } }
+}
+
+// A small rounded label.
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.muted;
+    height: 24px;
+    width: t.preferred-width + 20px;
+    border-radius: 12px;
+    background: tint.with-alpha(0.15);
+    t := Text {
+        text: root.text;
+        color: root.tint;
+        font-size: 11.5px;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+
+// On/off switch in the accent colours.
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: checked ? Theme.accent-gradient : (touch.has-hover && enabled ? Theme.surface-3.brighter(0.15) : Theme.surface-3);
+    opacity: enabled ? 1 : 0.4;
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.checked ? white : Theme.muted;
+        animate x { duration: 160ms; easing: ease-out; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+}
+
+// Horizontal slider in the accent colours; `released` fires once when the drag ends.
+export component RangeSlider inherits Rectangle {
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in-out property <float> value;
+    in property <bool> enabled: true;
+    callback changed(float);
+    callback released(float);
+    property <float> frac: root.maximum > root.minimum ? max(0, min(1, (root.value - root.minimum) / (root.maximum - root.minimum))) : 0;
+    property <length> knob: 16px;
+    height: 24px;
+    min-width: 120px;
+    opacity: enabled ? 1 : 0.4;
+    track := Rectangle {
+        y: (parent.height - 4px) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.surface-3;
+    }
+    Rectangle {
+        x: 0;
+        y: track.y;
+        height: 4px;
+        width: root.frac * (parent.width - root.knob) + root.knob / 2;
+        border-radius: 2px;
+        background: Theme.accent-gradient;
+    }
+    Rectangle {
+        x: root.frac * (parent.width - root.knob);
+        y: (parent.height - root.knob) / 2;
+        width: root.knob;
+        height: root.knob;
+        border-radius: root.knob / 2;
+        background: white;
+        border-width: touch.pressed ? 5px : touch.has-hover ? 4px : 3px;
+        border-color: Theme.accent;
+        animate border-width { duration: 100ms; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        function set(x: length) {
+            root.value = root.minimum + max(0, min(1, (x - root.knob / 2) / (root.width - root.knob))) * (root.maximum - root.minimum);
+            root.changed(root.value);
+        }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down { set(self.mouse-x); }
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up { root.released(root.value); }
+        }
+        moved => { if self.pressed { set(self.mouse-x); } }
+    }
+}

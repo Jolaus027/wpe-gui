@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="140 40 400 400" width="512" height="512">
+  <defs>
+    <clipPath id="sq"><rect x="140" y="40" width="400" height="400" rx="90"/></clipPath>
+    <clipPath id="sky"><rect x="140" y="40" width="400" height="250"/></clipPath>
+  </defs>
+  <rect x="140" y="40" width="400" height="400" rx="90" fill="#0d0221"/>
+  <g clip-path="url(#sq)">
+    <g clip-path="url(#sky)">
+      <circle cx="340" cy="235" r="105" fill="#ff2a9d"/>
+      <rect x="220" y="215" width="240" height="3" fill="#0d0221"/>
+      <rect x="220" y="230" width="240" height="5" fill="#0d0221"/>
+      <rect x="220" y="247" width="240" height="7" fill="#0d0221"/>
+      <rect x="220" y="266" width="240" height="9" fill="#0d0221"/>
+    </g>
+    <circle cx="200" cy="100" r="2.5" fill="#fcee09"/>
+    <circle cx="470" cy="95" r="2" fill="#00f0ff"/>
+    <circle cx="250" cy="150" r="2" fill="#fff"/>
+    <circle cx="500" cy="170" r="2.5" fill="#fcee09"/>
+    <rect x="140" y="290" width="400" height="150" fill="#1a0536"/>
+    <g stroke="#00f0ff" stroke-width="2" opacity="0.75">
+      <line x1="340" y1="290" x2="340" y2="440"/>
+      <line x1="340" y1="290" x2="270" y2="440"/>
+      <line x1="340" y1="290" x2="190" y2="440"/>
+      <line x1="340" y1="290" x2="100" y2="440"/>
+      <line x1="340" y1="290" x2="410" y2="440"/>
+      <line x1="340" y1="290" x2="490" y2="440"/>
+      <line x1="340" y1="290" x2="580" y2="440"/>
+      <line x1="140" y1="306" x2="540" y2="306"/>
+      <line x1="140" y1="328" x2="540" y2="328"/>
+      <line x1="140" y1="356" x2="540" y2="356"/>
+      <line x1="140" y1="394" x2="540" y2="394"/>
+    </g>
+    <line x1="140" y1="290" x2="540" y2="290" stroke="#00f0ff" stroke-width="5"/>
+  </g>
+  <rect x="156" y="56" width="368" height="368" rx="76" fill="none" stroke="#00f0ff" stroke-width="5"/>
+  <rect x="146" y="46" width="388" height="388" rx="86" fill="none" stroke="#ff2a9d" stroke-width="2" opacity="0.8"/>
+</svg>
